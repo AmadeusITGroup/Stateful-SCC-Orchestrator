@@ -7,6 +7,9 @@
 [![OpenShift](https://img.shields.io/badge/OpenShift-4.x-EE0000.svg?logo=redhatopenshift&logoColor=white)](https://www.redhat.com/en/technologies/cloud-computing/openshift)
 [![CI](https://img.shields.io/github/actions/workflow/status/scc-orchestration/scc-poc/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/scc-orchestration/scc-poc/actions/workflows/ci.yml)
 [![Contributions Welcome](https://img.shields.io/badge/Contributions-Welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Status: Experimental](https://img.shields.io/badge/Status-Experimental-orange.svg)](README.md)
+
+> **⚠️ Disclaimer:** This project is in its early, experimental stage and may change frequently as it progresses toward maturity.
 
 > Automated, zero-impact Security Context Constraint (SCC) migration for OpenShift/Kubernetes clusters.
 

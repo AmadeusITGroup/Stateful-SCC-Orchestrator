@@ -6,17 +6,18 @@
 // mutates the SCC annotation when an active migration is in progress.
 //
 // The webhook:
-//   1. Loads TLS certificates for HTTPS (required by Kubernetes).
-//   2. Creates a Governance API client for policy evaluation.
-//   3. Registers the /mutate-pods endpoint.
-//   4. Registers a /healthz endpoint for liveness/readiness probes.
-//   5. Starts the HTTPS server.
+//  1. Loads TLS certificates for HTTPS (required by Kubernetes).
+//  2. Creates a Governance API client for policy evaluation.
+//  3. Registers the /mutate-pods endpoint.
+//  4. Registers a /healthz endpoint for liveness/readiness probes.
+//  5. Starts the HTTPS server.
 //
 // Configuration is via environment variables:
 //   - GOVERNANCE_API_URL : URL of the Governance API
 //   - TLS_CERT_FILE      : Path to the TLS certificate (default: /certs/tls.crt)
 //   - TLS_KEY_FILE       : Path to the TLS private key (default: /certs/tls.key)
 //   - LISTEN_PORT        : Port to listen on (default: 8443)
+//
 // ============================================================================
 package main
 
@@ -25,6 +26,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -85,7 +87,7 @@ func main() {
 	// Health check endpoint — used by Kubernetes liveness/readiness probes
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	})
 
 	// Readiness endpoint — could check governance API connectivity
@@ -96,7 +98,7 @@ func main() {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok"))
 	})
 
 	// -----------------------------------------------------------------------
@@ -113,8 +115,9 @@ func main() {
 	// Configure and start the HTTPS server
 	// -----------------------------------------------------------------------
 	server := &http.Server{
-		Addr:    fmt.Sprintf(":%s", port),
-		Handler: mux,
+		Addr:              fmt.Sprintf(":%s", port),
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig: &tls.Config{
 			Certificates: []tls.Certificate{cert},
 			MinVersion:   tls.VersionTLS12, // Enforce minimum TLS 1.2

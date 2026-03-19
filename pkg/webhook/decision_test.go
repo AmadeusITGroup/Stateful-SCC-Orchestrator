@@ -119,7 +119,7 @@ func TestExtractPodContext_TelemetrySignals(t *testing.T) {
 			Name: "telemetry-pod",
 			Annotations: map[string]string{
 				"scc.poc/cpu-utilisation-tier": "high",
-				"scc.poc/memory-pressure":     "low",
+				"scc.poc/memory-pressure":      "low",
 				"scc.poc/request-rate-class":   "medium",
 				"unrelated-annotation":         "ignored",
 			},

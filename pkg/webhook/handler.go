@@ -4,12 +4,12 @@
 // This file implements a Kubernetes Mutating Admission Webhook that intercepts
 // Pod creation requests. The webhook:
 //
-//   1. Extracts the pod's current SCC annotation.
-//   2. Checks with the Governance API whether the pod should be mutated.
-//   3. If a migration is active, mutates the pod's SCC annotation to the
-//      target SCC (e.g. "restricted" instead of "anyuid").
-//   4. Returns an AdmissionResponse that either allows the pod as-is or
-//      patches it with the new SCC.
+//  1. Extracts the pod's current SCC annotation.
+//  2. Checks with the Governance API whether the pod should be mutated.
+//  3. If a migration is active, mutates the pod's SCC annotation to the
+//     target SCC (e.g. "restricted" instead of "anyuid").
+//  4. Returns an AdmissionResponse that either allows the pod as-is or
+//     patches it with the new SCC.
 //
 // This enables zero-downtime SCC migration by transparently re-tagging pods
 // as they are (re)created during rolling deployments.
@@ -17,6 +17,7 @@
 package webhook
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,6 +47,11 @@ const (
 
 	// podMutationLogMax is the maximum number of per-pod mutation records to retain.
 	podMutationLogMax = 5000
+
+	sccRestricted = "restricted"
+	sccNonroot    = "nonroot"
+	sccAnyuid     = "anyuid"
+	sccPrivileged = "privileged"
 )
 
 // ============================================================================
@@ -79,8 +85,8 @@ type PodMutationEntry struct {
 var podMutationLog []PodMutationEntry
 
 // recordPodMutation appends a per-pod mutation entry to the in-memory log.
-func recordPodMutation(entry PodMutationEntry) {
-	podMutationLog = append(podMutationLog, entry)
+func recordPodMutation(entry *PodMutationEntry) {
+	podMutationLog = append(podMutationLog, *entry)
 	// Ring buffer — trim oldest entries
 	if len(podMutationLog) > podMutationLogMax {
 		podMutationLog = podMutationLog[len(podMutationLog)-podMutationLogMax:]
@@ -184,7 +190,7 @@ func (h *AdmissionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	w.Write(respBytes)
+	_, _ = w.Write(respBytes)
 
 	logger.Info("Admission response sent",
 		"uid", response.UID,
@@ -233,7 +239,7 @@ func (h *AdmissionHandler) processAdmission(
 
 		// Record per-pod mutation: failed evaluation
 		podCtx := ExtractPodContext(pod, request.Namespace)
-		recordPodMutation(PodMutationEntry{
+		recordPodMutation(&PodMutationEntry{
 			Timestamp:      metav1.Now().Format("2006-01-02T15:04:05Z"),
 			PodName:        podCtx.PodName,
 			Namespace:      podCtx.Namespace,
@@ -259,7 +265,7 @@ func (h *AdmissionHandler) processAdmission(
 	// -----------------------------------------------------------------------
 	if !decision.ShouldMutate {
 		// Record per-pod mutation: skipped
-		recordPodMutation(PodMutationEntry{
+		recordPodMutation(&PodMutationEntry{
 			Timestamp:      metav1.Now().Format("2006-01-02T15:04:05Z"),
 			PodName:        podCtx.PodName,
 			Namespace:      podCtx.Namespace,
@@ -283,7 +289,7 @@ func (h *AdmissionHandler) processAdmission(
 		logger.Error(err, "Failed to build SCC patch")
 
 		// Record per-pod mutation: patch build failure
-		recordPodMutation(PodMutationEntry{
+		recordPodMutation(&PodMutationEntry{
 			Timestamp:      metav1.Now().Format("2006-01-02T15:04:05Z"),
 			PodName:        podCtx.PodName,
 			Namespace:      podCtx.Namespace,
@@ -307,7 +313,7 @@ func (h *AdmissionHandler) processAdmission(
 	// -----------------------------------------------------------------------
 	// Record per-pod mutation: successfully mutated (Patent: per-pod tracking)
 	// -----------------------------------------------------------------------
-	recordPodMutation(PodMutationEntry{
+	recordPodMutation(&PodMutationEntry{
 		Timestamp:      metav1.Now().Format("2006-01-02T15:04:05Z"),
 		PodName:        podCtx.PodName,
 		Namespace:      podCtx.Namespace,
@@ -360,9 +366,9 @@ type patchOp struct {
 }
 
 // buildSCCPatch creates a JSON Patch that:
-//   1. Sets (or adds) the SCC annotation on the pod to the target SCC.
-//   2. Reconciles the pod's security context to align with the target SCC
-//      (Pod Spec Reconciliation Agent — Patent Claim 5).
+//  1. Sets (or adds) the SCC annotation on the pod to the target SCC.
+//  2. Reconciles the pod's security context to align with the target SCC
+//     (Pod Spec Reconciliation Agent — Patent Claim 5).
 //
 // The reconciliation agent patches:
 //   - Disables privilege escalation on all containers.
@@ -442,9 +448,9 @@ func buildSecurityContextPatches(pod *corev1.Pod, targetSCC string) []patchOp {
 	// 2b. Container-level security context reconciliation
 	//     Applies to all containers in the pod spec.
 	// -------------------------------------------------------------------
-	for i, c := range pod.Spec.Containers {
+	for i := range pod.Spec.Containers {
 		basePath := fmt.Sprintf("/spec/containers/%d/securityContext", i)
-		if c.SecurityContext == nil {
+		if pod.Spec.Containers[i].SecurityContext == nil {
 			// Add container securityContext if missing
 			csc := buildContainerSecurityContext(targetSCC)
 			patches = append(patches, patchOp{
@@ -454,14 +460,14 @@ func buildSecurityContextPatches(pod *corev1.Pod, targetSCC string) []patchOp {
 			})
 		} else {
 			// Patch individual container-level fields
-			patches = append(patches, patchContainerSecurityContext(c.SecurityContext, basePath, targetSCC)...)
+			patches = append(patches, patchContainerSecurityContext(pod.Spec.Containers[i].SecurityContext, basePath, targetSCC)...)
 		}
 	}
 
 	// Apply the same reconciliation to init containers
-	for i, c := range pod.Spec.InitContainers {
+	for i := range pod.Spec.InitContainers {
 		basePath := fmt.Sprintf("/spec/initContainers/%d/securityContext", i)
-		if c.SecurityContext == nil {
+		if pod.Spec.InitContainers[i].SecurityContext == nil {
 			csc := buildContainerSecurityContext(targetSCC)
 			patches = append(patches, patchOp{
 				Op:    "add",
@@ -469,7 +475,7 @@ func buildSecurityContextPatches(pod *corev1.Pod, targetSCC string) []patchOp {
 				Value: csc,
 			})
 		} else {
-			patches = append(patches, patchContainerSecurityContext(c.SecurityContext, basePath, targetSCC)...)
+			patches = append(patches, patchContainerSecurityContext(pod.Spec.InitContainers[i].SecurityContext, basePath, targetSCC)...)
 		}
 	}
 
@@ -483,7 +489,7 @@ func buildPodSecurityContext(targetSCC string) map[string]interface{} {
 	sc := map[string]interface{}{}
 
 	switch targetSCC {
-	case "restricted":
+	case sccRestricted:
 		// Restricted SCC — strictest enforcement
 		sc["runAsNonRoot"] = true
 		sc["seccompProfile"] = map[string]string{
@@ -492,13 +498,13 @@ func buildPodSecurityContext(targetSCC string) map[string]interface{} {
 		sc["seLinuxOptions"] = map[string]string{
 			"level": "s0:c26,c5", // Example MCS label
 		}
-	case "nonroot":
+	case sccNonroot:
 		// Nonroot SCC — must run as non-root user
 		sc["runAsNonRoot"] = true
-	case "anyuid":
+	case sccAnyuid:
 		// AnyUID — no runAsNonRoot constraint, but disable privilege escalation
 		// (empty — container-level patches handle the rest)
-	case "privileged":
+	case sccPrivileged:
 		// Privileged — no pod-level restrictions
 	default:
 		// Unknown SCC — apply safe defaults
@@ -514,7 +520,7 @@ func patchPodSecurityContext(sc *corev1.PodSecurityContext, targetSCC string) []
 	var patches []patchOp
 
 	switch targetSCC {
-	case "restricted", "nonroot":
+	case sccRestricted, sccNonroot:
 		// Ensure runAsNonRoot is true
 		if sc.RunAsNonRoot == nil || !*sc.RunAsNonRoot {
 			patches = append(patches, patchOp{
@@ -526,7 +532,7 @@ func patchPodSecurityContext(sc *corev1.PodSecurityContext, targetSCC string) []
 	}
 
 	// For restricted SCC, add SELinux options if not already set
-	if targetSCC == "restricted" && sc.SELinuxOptions == nil {
+	if targetSCC == sccRestricted && sc.SELinuxOptions == nil {
 		patches = append(patches, patchOp{
 			Op:   "add",
 			Path: "/spec/securityContext/seLinuxOptions",
@@ -545,7 +551,7 @@ func buildContainerSecurityContext(targetSCC string) map[string]interface{} {
 	sc := map[string]interface{}{}
 
 	switch targetSCC {
-	case "restricted":
+	case sccRestricted:
 		// Restricted — most hardened container security context
 		sc["allowPrivilegeEscalation"] = false
 		sc["privileged"] = false
@@ -554,7 +560,7 @@ func buildContainerSecurityContext(targetSCC string) map[string]interface{} {
 		sc["capabilities"] = map[string]interface{}{
 			"drop": []string{"ALL"},
 		}
-	case "nonroot":
+	case sccNonroot:
 		// Nonroot — disable privilege escalation, drop caps
 		sc["allowPrivilegeEscalation"] = false
 		sc["privileged"] = false
@@ -562,14 +568,14 @@ func buildContainerSecurityContext(targetSCC string) map[string]interface{} {
 		sc["capabilities"] = map[string]interface{}{
 			"drop": []string{"ALL"},
 		}
-	case "anyuid":
+	case sccAnyuid:
 		// AnyUID — disable privilege escalation, drop caps, but allow any UID
 		sc["allowPrivilegeEscalation"] = false
 		sc["privileged"] = false
 		sc["capabilities"] = map[string]interface{}{
 			"drop": []string{"ALL"},
 		}
-	case "privileged":
+	case sccPrivileged:
 		// Privileged — allow everything (no restrictions)
 		sc["allowPrivilegeEscalation"] = true
 		sc["privileged"] = true
@@ -586,11 +592,11 @@ func buildContainerSecurityContext(targetSCC string) map[string]interface{} {
 
 // patchContainerSecurityContext generates patches for an existing container-level
 // SecurityContext to align with the target SCC.
-func patchContainerSecurityContext(sc *corev1.SecurityContext, basePath string, targetSCC string) []patchOp {
+func patchContainerSecurityContext(sc *corev1.SecurityContext, basePath, targetSCC string) []patchOp {
 	var patches []patchOp
 
 	switch targetSCC {
-	case "restricted", "nonroot", "anyuid":
+	case sccRestricted, sccNonroot, sccAnyuid:
 		// Disable privilege escalation (Patent Claim 5: "disabling privilege escalation")
 		if sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation {
 			patches = append(patches, patchOp{
@@ -626,7 +632,7 @@ func patchContainerSecurityContext(sc *corev1.SecurityContext, basePath string, 
 			})
 		}
 
-	case "privileged":
+	case sccPrivileged:
 		// Privileged SCC — ensure escalation and privileged mode are allowed
 		if sc.AllowPrivilegeEscalation == nil || !*sc.AllowPrivilegeEscalation {
 			patches = append(patches, patchOp{
@@ -639,7 +645,7 @@ func patchContainerSecurityContext(sc *corev1.SecurityContext, basePath string, 
 
 	// For restricted SCC, add SELinux options at container level
 	// (Patent Claim 5: "adjusting SELinux options")
-	if targetSCC == "restricted" && sc.SELinuxOptions == nil {
+	if targetSCC == sccRestricted && sc.SELinuxOptions == nil {
 		patches = append(patches, patchOp{
 			Op:   "add",
 			Path: basePath + "/seLinuxOptions",
@@ -712,15 +718,15 @@ func (h *PodMutationLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	}
 
 	// Filter entries
-	var filtered []PodMutationEntry
-	for _, entry := range podMutationLog {
-		if namespaceFilter != "" && entry.Namespace != namespaceFilter {
+	filtered := make([]PodMutationEntry, 0, len(podMutationLog))
+	for i := range podMutationLog {
+		if namespaceFilter != "" && podMutationLog[i].Namespace != namespaceFilter {
 			continue
 		}
-		if statusFilter != "" && entry.Status != statusFilter {
+		if statusFilter != "" && podMutationLog[i].Status != statusFilter {
 			continue
 		}
-		filtered = append(filtered, entry)
+		filtered = append(filtered, podMutationLog[i])
 	}
 
 	// Apply limit (return most recent)
@@ -732,8 +738,8 @@ func (h *PodMutationLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	mutatedCount := 0
 	skippedCount := 0
 	failedCount := 0
-	for _, e := range podMutationLog {
-		switch e.Status {
+	for i := range podMutationLog {
+		switch podMutationLog[i].Status {
 		case "Mutated":
 			mutatedCount++
 		case "Skipped":
@@ -755,5 +761,5 @@ func (h *PodMutationLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	_ = json.NewEncoder(w).Encode(response)
 }

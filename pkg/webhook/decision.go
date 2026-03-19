@@ -4,33 +4,35 @@
 // The Decision Engine is the brain of the admission webhook. It evaluates
 // whether an incoming pod should have its SCC annotation mutated based on:
 //
-//   1. Whether there is an active SCCMigrationPlan for the pod's namespace.
-//   2. Whether the Governance API approves the mutation.
-//   3. Whether the pod matches any workload selectors in the plan.
+//  1. Whether there is an active SCCMigrationPlan for the pod's namespace.
+//  2. Whether the Governance API approves the mutation.
+//  3. Whether the pod matches any workload selectors in the plan.
 //
 // Context Extraction (Patent Section 2.1.3):
-//   The engine extracts runtime context attributes of the pod including:
-//   - Annotations (SCC annotation, migration labels)
-//   - Service account metadata
-//   - Deployment phase
-//   - Telemetry signals (resource utilisation hints from annotations)
+//
+//	The engine extracts runtime context attributes of the pod including:
+//	- Annotations (SCC annotation, migration labels)
+//	- Service account metadata
+//	- Deployment phase
+//	- Telemetry signals (resource utilisation hints from annotations)
 //
 // Decision Flow:
 //
-//   Pod Admission Request
-//       │
-//       ├── Extract runtime context (annotations, service account, telemetry)
-//       │
-//       ├── Is there an active migration for this namespace?
-//       │       NO  → Allow unchanged
-//       │       YES ↓
-//       ├── Does the pod match the migration's workload selectors?
-//       │       NO  → Allow unchanged
-//       │       YES ↓
-//       ├── Does Governance API approve the SCC mutation?
-//       │       NO  → Allow unchanged (fail-open)
-//       │       YES ↓
-//       └── MUTATE: Set SCC annotation to target SCC + reconcile security context
+//	Pod Admission Request
+//	    │
+//	    ├── Extract runtime context (annotations, service account, telemetry)
+//	    │
+//	    ├── Is there an active migration for this namespace?
+//	    │       NO  → Allow unchanged
+//	    │       YES ↓
+//	    ├── Does the pod match the migration's workload selectors?
+//	    │       NO  → Allow unchanged
+//	    │       YES ↓
+//	    ├── Does Governance API approve the SCC mutation?
+//	    │       NO  → Allow unchanged (fail-open)
+//	    │       YES ↓
+//	    └── MUTATE: Set SCC annotation to target SCC + reconcile security context
+//
 // ============================================================================
 package webhook
 
@@ -221,7 +223,7 @@ func (e *DecisionEngine) Evaluate(ctx context.Context, pod *corev1.Pod, namespac
 	// Step 2: Ask the Governance API for an admission decision
 	// Sends the full runtime context including service account and telemetry.
 	// -----------------------------------------------------------------------
-	checkReq := governance.AdmissionCheckRequest{
+	checkReq := &governance.AdmissionCheckRequest{
 		PodName:          podCtx.PodName,
 		Namespace:        podCtx.Namespace,
 		CurrentSCC:       podCtx.CurrentSCC,

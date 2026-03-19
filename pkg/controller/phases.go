@@ -7,11 +7,12 @@
 //
 // Phase Flow (with traffic shifting, Patent Claim 6):
 //
-//   Pending → Validating → Mirroring → TrafficShifting → Migrating → Completed
-//                 ↓             ↓            ↓                ↓
-//              Failed       Rollback     Rollback          Rollback
-//                              ↓            ↓                ↓
-//                           Failed       Failed            Failed
+//	Pending → Validating → Mirroring → TrafficShifting → Migrating → Completed
+//	              ↓             ↓            ↓                ↓
+//	           Failed       Rollback     Rollback          Rollback
+//	                           ↓            ↓                ↓
+//	                        Failed       Failed            Failed
+//
 // ============================================================================
 package controller
 
@@ -36,7 +37,7 @@ var validTransitions = map[v1.MigrationPhase][]v1.MigrationPhase{
 	v1.PhaseValidating: {
 		v1.PhaseMirroring,
 		v1.PhaseTrafficShifting, // skip mirroring if disabled, go to shifting
-		v1.PhaseMigrating,      // skip mirroring+shifting if both disabled
+		v1.PhaseMigrating,       // skip mirroring+shifting if both disabled
 		v1.PhaseFailed,
 	},
 
@@ -99,13 +100,13 @@ func IsTerminalPhase(phase v1.MigrationPhase) bool {
 
 // PhaseRequiresMirroring returns true if the migration plan should enter
 // the Mirroring phase based on its configuration.
-func PhaseRequiresMirroring(spec v1.SCCMigrationPlanSpec) bool {
+func PhaseRequiresMirroring(spec *v1.SCCMigrationPlanSpec) bool {
 	return spec.EnableTrafficMirroring
 }
 
 // ShouldAutoRollback returns true if the failure percentage exceeds the
 // configured threshold and auto-rollback is enabled.
-func ShouldAutoRollback(spec v1.SCCMigrationPlanSpec, status v1.SCCMigrationPlanStatus) bool {
+func ShouldAutoRollback(spec *v1.SCCMigrationPlanSpec, status *v1.SCCMigrationPlanStatus) bool {
 	// Guard: auto-rollback must be enabled
 	if !spec.AutoRollbackOnFailure {
 		return false

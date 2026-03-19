@@ -77,7 +77,7 @@ func NewClient(config ClientConfig) *Client {
 // validation. Returns whether the plan is approved and any violations found.
 //
 // Endpoint: POST /api/v1/validate
-func (c *Client) ValidateMigration(ctx context.Context, req ValidationRequest) (*ValidationResponse, error) {
+func (c *Client) ValidateMigration(ctx context.Context, req *ValidationRequest) (*ValidationResponse, error) {
 	// Marshal the request body
 	body, err := json.Marshal(req)
 	if err != nil {
@@ -103,7 +103,7 @@ func (c *Client) ValidateMigration(ctx context.Context, req ValidationRequest) (
 // should be allowed and whether the SCC should be mutated.
 //
 // Endpoint: POST /api/v1/admission/check
-func (c *Client) CheckAdmission(ctx context.Context, req AdmissionCheckRequest) (*AdmissionCheckResponse, error) {
+func (c *Client) CheckAdmission(ctx context.Context, req *AdmissionCheckRequest) (*AdmissionCheckResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal admission check request: %w", err)
@@ -159,7 +159,7 @@ func (c *Client) doRequestWithRetry(ctx context.Context, method, path string, bo
 	for attempt := 0; attempt <= c.config.MaxRetries; attempt++ {
 		// Apply exponential backoff delay (skip on first attempt)
 		if attempt > 0 {
-			delay := c.config.RetryDelay * time.Duration(1<<uint(attempt-1))
+			delay := c.config.RetryDelay * time.Duration(1<<(attempt-1))
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()

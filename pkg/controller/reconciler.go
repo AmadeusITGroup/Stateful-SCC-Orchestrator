@@ -6,12 +6,12 @@
 // phases: Pending → Validating → Mirroring → Migrating → Completed.
 //
 // On each reconciliation loop the controller:
-//   1. Reads the current state of the SCCMigrationPlan CR.
-//   2. Determines the next action based on the current phase.
-//   3. Calls the governance API for validation (if in Validating phase).
-//   4. Manages Istio VirtualService mirroring (if in Mirroring phase).
-//   5. Patches workload security contexts (if in Migrating phase).
-//   6. Updates the CR status with progress and conditions.
+//  1. Reads the current state of the SCCMigrationPlan CR.
+//  2. Determines the next action based on the current phase.
+//  3. Calls the governance API for validation (if in Validating phase).
+//  4. Manages Istio VirtualService mirroring (if in Mirroring phase).
+//  5. Patches workload security contexts (if in Migrating phase).
+//  6. Updates the CR status with progress and conditions.
 //
 // The reconciler follows the controller-runtime Reconciler interface pattern.
 // ============================================================================
@@ -33,6 +33,8 @@ import (
 	v1 "github.com/scc-orchestration/scc-poc/pkg/api/v1"
 	governance "github.com/scc-orchestration/scc-poc/pkg/governance"
 )
+
+const workloadStatusSuccess = "Success"
 
 // ============================================================================
 // Reconciler struct
@@ -169,7 +171,7 @@ func (r *SCCMigrationPlanReconciler) handleValidating(ctx context.Context, plan 
 	}
 
 	// Build governance validation request
-	govReq := governance.ValidationRequest{
+	govReq := &governance.ValidationRequest{
 		PlanName:   plan.Name,
 		Namespace:  plan.Namespace,
 		SourceSCC:  plan.Spec.SourceSCC,
@@ -264,7 +266,7 @@ func (r *SCCMigrationPlanReconciler) advanceAfterValidation(ctx context.Context,
 		},
 	}
 
-	if PhaseRequiresMirroring(plan.Spec) {
+	if PhaseRequiresMirroring(&plan.Spec) {
 		return r.transitionTo(ctx, plan, v1.PhaseMirroring,
 			"Governance approved, enabling traffic mirroring")
 	}
@@ -312,7 +314,7 @@ func (r *SCCMigrationPlanReconciler) handleMirroring(ctx context.Context, plan *
 		"total", plan.Status.TotalWorkloads)
 
 	// Check if we should auto-rollback based on failure threshold
-	if ShouldAutoRollback(plan.Spec, plan.Status) {
+	if ShouldAutoRollback(&plan.Spec, &plan.Status) {
 		return r.transitionTo(ctx, plan, v1.PhaseRollback,
 			fmt.Sprintf("Failure threshold exceeded during mirroring (%d/%d)",
 				plan.Status.FailedWorkloads, plan.Status.TotalWorkloads))
@@ -377,7 +379,7 @@ func (r *SCCMigrationPlanReconciler) handleTrafficShifting(ctx context.Context, 
 	plan.Status.TrafficShiftPercentage = nextPct
 
 	// Check for health degradation (simulated — in production query Prometheus)
-	if ShouldAutoRollback(plan.Spec, plan.Status) {
+	if ShouldAutoRollback(&plan.Spec, &plan.Status) {
 		return r.transitionTo(ctx, plan, v1.PhaseRollback,
 			fmt.Sprintf("Health degradation detected at %d%% traffic shift — rolling back", nextPct))
 	}
@@ -404,9 +406,9 @@ func (r *SCCMigrationPlanReconciler) handleTrafficShifting(ctx context.Context, 
 // checks."
 //
 // In production, this would:
-//   1. List pods in the target namespaces with the v2 (new SCC) label.
-//   2. Check that all pods have Ready=True condition.
-//   3. Optionally query Prometheus for error rate / latency SLA checks.
+//  1. List pods in the target namespaces with the v2 (new SCC) label.
+//  2. Check that all pods have Ready=True condition.
+//  3. Optionally query Prometheus for error rate / latency SLA checks.
 //
 // For this PoC, we simulate readiness as always passing.
 func (r *SCCMigrationPlanReconciler) checkReadinessGate(ctx context.Context, plan *v1.SCCMigrationPlan) bool {
@@ -469,13 +471,13 @@ func (r *SCCMigrationPlanReconciler) handleMigrating(ctx context.Context, plan *
 		wr := &plan.Status.WorkloadResults[i]
 		if wr.Status == "Pending" {
 			// Simulate successful migration (in production: patch + wait for rollout)
-			wr.Status = "Success"
+			wr.Status = workloadStatusSuccess
 			wr.Message = fmt.Sprintf("Migrated from %s to %s", plan.Spec.SourceSCC, plan.Spec.TargetSCC)
 			wr.MigratedAt = &now
 		}
 		// Count final tallies (after all status updates have been applied)
 		switch wr.Status {
-		case "Success":
+		case workloadStatusSuccess:
 			migratedCount++
 		case "Failed":
 			failedCount++
@@ -486,7 +488,7 @@ func (r *SCCMigrationPlanReconciler) handleMigrating(ctx context.Context, plan *
 	plan.Status.FailedWorkloads = failedCount
 
 	// Check for rollback condition
-	if ShouldAutoRollback(plan.Spec, plan.Status) {
+	if ShouldAutoRollback(&plan.Spec, &plan.Status) {
 		return r.transitionTo(ctx, plan, v1.PhaseRollback,
 			fmt.Sprintf("Migration failure threshold exceeded (%d/%d failed)",
 				failedCount, plan.Status.TotalWorkloads))
@@ -536,7 +538,7 @@ func (r *SCCMigrationPlanReconciler) handleRollback(ctx context.Context, plan *v
 	// Mark all "Success" workloads as rolled back
 	for i := range plan.Status.WorkloadResults {
 		wr := &plan.Status.WorkloadResults[i]
-		if wr.Status == "Success" {
+		if wr.Status == workloadStatusSuccess {
 			wr.Status = "RolledBack"
 			wr.Message = fmt.Sprintf("Rolled back to %s", plan.Spec.SourceSCC)
 		}

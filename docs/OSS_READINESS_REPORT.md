@@ -55,7 +55,7 @@ The repository is production-grade open-source ready. It has comprehensive docum
 |------|--------|-------|
 | CONTRIBUTING.md | ✅ | 176 lines — dev setup, coding standards, commit conventions, PR process |
 | MAINTAINERS.md | ✅ | Kamlesh Prajapati listed as Project Lead |
-| CODEOWNERS | ✅ | `@prajapatik` assigned to all paths |
+| CODEOWNERS | ✅ | `@kamleshjec` assigned to all paths |
 | `.github/ISSUE_TEMPLATE/bug_report.md` | ✅ | 64 lines — structured bug report with component checkboxes |
 | `.github/ISSUE_TEMPLATE/feature_request.md` | ✅ | 54 lines — use case driven feature requests |
 | `.github/PULL_REQUEST_TEMPLATE.md` | ✅ | 75 lines — type of change, components, testing checklist |
@@ -88,7 +88,7 @@ The repository is production-grade open-source ready. It has comprehensive docum
 |------|--------|-------|
 | LICENSE | ✅ | Apache-2.0 — complete, correct (192 lines) |
 | MAINTAINERS.md | ✅ | Named maintainer with GitHub handle and role |
-| CODEOWNERS | ✅ | All directories assigned to `@prajapatik` |
+| CODEOWNERS | ✅ | All directories assigned to `@kamleshjec` |
 | Semantic versioning | ✅ | v0.1.0 with CHANGELOG |
 | `package.json` license | ✅ | `"Apache-2.0"` |
 | Release workflow | ❌ | No automated release pipeline |

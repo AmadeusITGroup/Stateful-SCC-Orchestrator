@@ -123,7 +123,7 @@ func TestSCCMigrationPlanStatus_TrafficShifting(t *testing.T) {
 	status := SCCMigrationPlanStatus{
 		Phase:                  PhaseTrafficShifting,
 		TrafficShiftPercentage: 50,
-		ActiveSCCVersions:     []string{"anyuid", "restricted"},
+		ActiveSCCVersions:      []string{"anyuid", "restricted"},
 	}
 
 	if status.TrafficShiftPercentage != 50 {

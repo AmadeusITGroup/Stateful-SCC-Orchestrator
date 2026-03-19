@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   # ---------------------------------------------------------------------------
   # Go — Build, Lint, Test (Controller + Webhook)
@@ -28,13 +31,12 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go-version }}
-          cache: true
+          cache: false
 
-      - name: Download dependencies
-        run: go mod download
-
-      - name: Verify dependencies
-        run: go mod verify
+      - name: Tidy and verify dependencies
+        run: |
+          go mod tidy
+          go mod verify
 
       - name: Build controller
         run: go build -v ./cmd/controller/...
@@ -67,12 +69,15 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.21"
-          cache: true
+          cache: false
+
+      - name: Tidy dependencies
+        run: go mod tidy
 
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v4
+        uses: golangci/golangci-lint-action@v6
         with:
-          version: latest
+          version: v1.64.8
           args: --timeout=5m
 
   # ---------------------------------------------------------------------------
@@ -97,11 +102,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
-          cache-dependency-path: cmd/governance-api/package-lock.json
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm install
 
       - name: Run tests
         run: npm test --if-present

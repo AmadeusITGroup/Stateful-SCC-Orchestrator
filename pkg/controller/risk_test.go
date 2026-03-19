@@ -33,7 +33,7 @@ func TestSccPrivilegeGap(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := sccPrivilegeGap(tt.source, tt.target)
-			if !floatEqual(got, tt.want, 0.001) {
+			if !floatEqual(got, tt.want) {
 				t.Errorf("sccPrivilegeGap(%q, %q) = %f, want %f",
 					tt.source, tt.target, got, tt.want)
 			}
@@ -65,7 +65,7 @@ func TestNormaliseWorkloadCount(t *testing.T) {
 			got := normaliseWorkloadCount(tt.count)
 			switch tt.cmp {
 			case "eq":
-				if !floatEqual(got, tt.want, 0.001) {
+				if !floatEqual(got, tt.want) {
 					t.Errorf("normaliseWorkloadCount(%d) = %f, want %f", tt.count, got, tt.want)
 				}
 			case "gt":
@@ -100,7 +100,7 @@ func TestNamespaceCriticality(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := namespaceCriticality(tt.namespaces)
-			if !floatEqual(got, tt.want, 0.001) {
+			if !floatEqual(got, tt.want) {
 				t.Errorf("namespaceCriticality(%v) = %f, want %f",
 					tt.namespaces, got, tt.want)
 			}
@@ -144,12 +144,12 @@ func TestClassifyRisk(t *testing.T) {
 
 func TestRecommendRolloutParams(t *testing.T) {
 	tests := []struct {
-		name            string
-		riskScore       float64
-		totalWorkloads  int
-		wantMinBatch    int
-		wantMaxBatch    int
-		wantMinDelay    time.Duration
+		name           string
+		riskScore      float64
+		totalWorkloads int
+		wantMinBatch   int
+		wantMaxBatch   int
+		wantMinDelay   time.Duration
 	}{
 		{
 			name:           "low risk — all at once",
@@ -348,7 +348,7 @@ func TestRiskEngine_HistoricalFailureRate(t *testing.T) {
 	// With 50% failure rate, the historical-failure-rate factor should contribute more
 	for _, f := range result.Factors {
 		if f.Name == "historical-failure-rate" {
-			if !floatEqual(f.RawScore, 0.5, 0.001) {
+			if !floatEqual(f.RawScore, 0.5) {
 				t.Errorf("historical-failure-rate RawScore = %f, want 0.5", f.RawScore)
 			}
 			break
@@ -397,7 +397,8 @@ func TestRiskAssessment_FieldAccess(t *testing.T) {
 // Helper
 // ============================================================================
 
-func floatEqual(a, b, epsilon float64) bool {
+func floatEqual(a, b float64) bool {
+	const epsilon = 0.001
 	diff := a - b
 	if diff < 0 {
 		diff = -diff

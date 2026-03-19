@@ -4,21 +4,22 @@
 // This module implements the risk prediction and rollout optimisation
 // described in the patent:
 //
-//   "The stateful migration orchestrator uses machine learning models
-//    trained on cluster telemetry data to predict migration risk levels
-//    and dynamically adjust rollout sequences."
+//	"The stateful migration orchestrator uses machine learning models
+//	 trained on cluster telemetry data to predict migration risk levels
+//	 and dynamically adjust rollout sequences."
 //
 // In this PoC the "ML model" is a weighted scoring algorithm that combines
 // multiple risk signals. In production this would be replaced with a trained
 // model served via an inference endpoint (e.g. TensorFlow Serving, Seldon).
 //
 // Risk Signals Evaluated:
-//   1. SCC privilege gap         — how large is the privilege delta?
-//   2. Workload count            — more workloads = higher blast radius.
-//   3. Namespace criticality     — system namespaces score higher.
-//   4. Historical failure rate   — past failures increase risk.
-//   5. Time-of-day factor        — off-peak hours are lower risk.
-//   6. Governance violations     — prior violations raise the score.
+//  1. SCC privilege gap         — how large is the privilege delta?
+//  2. Workload count            — more workloads = higher blast radius.
+//  3. Namespace criticality     — system namespaces score higher.
+//  4. Historical failure rate   — past failures increase risk.
+//  5. Time-of-day factor        — off-peak hours are lower risk.
+//  6. Governance violations     — prior violations raise the score.
+//
 // ============================================================================
 package controller
 
@@ -155,13 +156,7 @@ func (e *RiskEngine) Assess(plan *v1.SCCMigrationPlan) *RiskAssessment {
 		RawScore:    nsScore,
 		Weight:      0.20,
 		Description: fmt.Sprintf("Namespaces: %v", plan.Spec.Namespaces),
-	})
-
-	// -----------------------------------------------------------------------
-	// Factor 4: Historical Failure Rate
-	// Past failures in the cluster increase the risk prediction.
-	// -----------------------------------------------------------------------
-	factors = append(factors, RiskFactor{
+	}, RiskFactor{
 		Name:        "historical-failure-rate",
 		RawScore:    e.HistoricalFailureRate,
 		Weight:      0.15,

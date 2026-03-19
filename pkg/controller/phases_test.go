@@ -94,9 +94,9 @@ func TestIsTerminalPhase(t *testing.T) {
 
 func TestPhaseRequiresMirroring(t *testing.T) {
 	tests := []struct {
-		name     string
+		name      string
 		mirroring bool
-		want     bool
+		want      bool
 	}{
 		{"mirroring enabled", true, true},
 		{"mirroring disabled", false, false},
@@ -107,7 +107,7 @@ func TestPhaseRequiresMirroring(t *testing.T) {
 			spec := v1.SCCMigrationPlanSpec{
 				EnableTrafficMirroring: tt.mirroring,
 			}
-			got := PhaseRequiresMirroring(spec)
+			got := PhaseRequiresMirroring(&spec)
 			if got != tt.want {
 				t.Errorf("PhaseRequiresMirroring() = %v, want %v", got, tt.want)
 			}
@@ -121,60 +121,60 @@ func TestPhaseRequiresMirroring(t *testing.T) {
 
 func TestShouldAutoRollback(t *testing.T) {
 	tests := []struct {
-		name           string
-		autoRollback   bool
-		maxFailurePct  int
-		totalWorkloads int
+		name            string
+		autoRollback    bool
+		maxFailurePct   int
+		totalWorkloads  int
 		failedWorkloads int
-		want           bool
+		want            bool
 	}{
 		{
-			name:           "auto-rollback disabled",
-			autoRollback:   false,
-			maxFailurePct:  10,
-			totalWorkloads: 100,
+			name:            "auto-rollback disabled",
+			autoRollback:    false,
+			maxFailurePct:   10,
+			totalWorkloads:  100,
 			failedWorkloads: 50,
-			want:           false,
+			want:            false,
 		},
 		{
-			name:           "no workloads",
-			autoRollback:   true,
-			maxFailurePct:  10,
-			totalWorkloads: 0,
+			name:            "no workloads",
+			autoRollback:    true,
+			maxFailurePct:   10,
+			totalWorkloads:  0,
 			failedWorkloads: 0,
-			want:           false,
+			want:            false,
 		},
 		{
-			name:           "below threshold",
-			autoRollback:   true,
-			maxFailurePct:  20,
-			totalWorkloads: 100,
+			name:            "below threshold",
+			autoRollback:    true,
+			maxFailurePct:   20,
+			totalWorkloads:  100,
 			failedWorkloads: 10,
-			want:           false,
+			want:            false,
 		},
 		{
-			name:           "at threshold",
-			autoRollback:   true,
-			maxFailurePct:  10,
-			totalWorkloads: 100,
+			name:            "at threshold",
+			autoRollback:    true,
+			maxFailurePct:   10,
+			totalWorkloads:  100,
 			failedWorkloads: 10,
-			want:           true,
+			want:            true,
 		},
 		{
-			name:           "above threshold",
-			autoRollback:   true,
-			maxFailurePct:  10,
-			totalWorkloads: 100,
+			name:            "above threshold",
+			autoRollback:    true,
+			maxFailurePct:   10,
+			totalWorkloads:  100,
 			failedWorkloads: 25,
-			want:           true,
+			want:            true,
 		},
 		{
-			name:           "zero threshold any failure triggers rollback",
-			autoRollback:   true,
-			maxFailurePct:  0,
-			totalWorkloads: 10,
+			name:            "zero threshold any failure triggers rollback",
+			autoRollback:    true,
+			maxFailurePct:   0,
+			totalWorkloads:  10,
 			failedWorkloads: 1,
-			want:           true,
+			want:            true,
 		},
 	}
 
@@ -188,7 +188,7 @@ func TestShouldAutoRollback(t *testing.T) {
 				TotalWorkloads:  tt.totalWorkloads,
 				FailedWorkloads: tt.failedWorkloads,
 			}
-			got := ShouldAutoRollback(spec, status)
+			got := ShouldAutoRollback(&spec, &status)
 			if got != tt.want {
 				t.Errorf("ShouldAutoRollback() = %v, want %v", got, tt.want)
 			}

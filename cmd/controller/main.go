@@ -4,21 +4,21 @@
 // This binary bootstraps a Kubernetes controller manager using the
 // controller-runtime library. It:
 //
-//   1. Registers the SCCMigrationPlan CRD types with the API scheme.
-//   2. Creates a controller manager connected to the cluster.
-//   3. Instantiates the SCCMigrationPlan reconciler with a governance client.
-//   4. Starts the manager, which begins watching for CR events.
+//  1. Registers the SCCMigrationPlan CRD types with the API scheme.
+//  2. Creates a controller manager connected to the cluster.
+//  3. Instantiates the SCCMigrationPlan reconciler with a governance client.
+//  4. Starts the manager, which begins watching for CR events.
 //
 // Configuration is via environment variables:
 //   - GOVERNANCE_API_URL  : URL of the Governance API (default: http://governance-api.scc-poc.svc:3000)
 //   - REQUEUE_INTERVAL    : Seconds between reconciliation passes (default: 30)
 //   - METRICS_BIND_ADDR   : Address for the Prometheus metrics endpoint (default: :8080)
 //   - HEALTH_PROBE_ADDR   : Address for the health probe endpoint (default: :8081)
+//
 // ============================================================================
 package main
 
 import (
-	"fmt"
 	"os"
 	"strconv"
 	"time"
@@ -29,6 +29,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	v1 "github.com/scc-orchestration/scc-poc/pkg/api/v1"
 	controller "github.com/scc-orchestration/scc-poc/pkg/controller"
@@ -76,8 +77,10 @@ func main() {
 	// Create the controller manager
 	// -----------------------------------------------------------------------
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
-		Scheme:                 scheme,
-		MetricsBindAddress:     metricsAddr,
+		Scheme: scheme,
+		Metrics: metricsserver.Options{
+			BindAddress: metricsAddr,
+		},
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         true,
 		LeaderElectionID:       "scc-controller-leader-election",

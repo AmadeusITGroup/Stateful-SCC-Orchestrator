@@ -76,7 +76,7 @@ func TestValidateMigration_Approved(t *testing.T) {
 			RiskLevel: "low",
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 
@@ -87,11 +87,11 @@ func TestValidateMigration_Approved(t *testing.T) {
 		RetryDelay: 100 * time.Millisecond,
 	})
 
-	resp, err := client.ValidateMigration(context.Background(), ValidationRequest{
-		PlanName:  "test-plan",
-		Namespace: "default",
-		SourceSCC: "anyuid",
-		TargetSCC: "restricted",
+	resp, err := client.ValidateMigration(context.Background(), &ValidationRequest{
+		PlanName:   "test-plan",
+		Namespace:  "default",
+		SourceSCC:  "anyuid",
+		TargetSCC:  "restricted",
 		Namespaces: []string{"default"},
 	})
 
@@ -114,7 +114,7 @@ func TestValidateMigration_Denied(t *testing.T) {
 			RiskLevel:  "high",
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 
@@ -125,7 +125,7 @@ func TestValidateMigration_Denied(t *testing.T) {
 		RetryDelay: 100 * time.Millisecond,
 	})
 
-	resp, err := client.ValidateMigration(context.Background(), ValidationRequest{
+	resp, err := client.ValidateMigration(context.Background(), &ValidationRequest{
 		SourceSCC: "restricted",
 		TargetSCC: "privileged",
 	})
@@ -157,7 +157,7 @@ func TestCheckAdmission_AllowMutate(t *testing.T) {
 			Reason:    "Active migration for namespace",
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 
@@ -168,7 +168,7 @@ func TestCheckAdmission_AllowMutate(t *testing.T) {
 		RetryDelay: 100 * time.Millisecond,
 	})
 
-	resp, err := client.CheckAdmission(context.Background(), AdmissionCheckRequest{
+	resp, err := client.CheckAdmission(context.Background(), &AdmissionCheckRequest{
 		PodName:    "test-pod",
 		Namespace:  "default",
 		CurrentSCC: "anyuid",
@@ -192,7 +192,7 @@ func TestCheckAdmission_Deny(t *testing.T) {
 			Reason: "No active migration",
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 
@@ -203,7 +203,7 @@ func TestCheckAdmission_Deny(t *testing.T) {
 		RetryDelay: 100 * time.Millisecond,
 	})
 
-	resp, err := client.CheckAdmission(context.Background(), AdmissionCheckRequest{
+	resp, err := client.CheckAdmission(context.Background(), &AdmissionCheckRequest{
 		PodName:   "test-pod",
 		Namespace: "other-ns",
 	})
@@ -244,7 +244,7 @@ func TestGetPolicies(t *testing.T) {
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(policies)
+		_ = json.NewEncoder(w).Encode(policies)
 	}))
 	defer server.Close()
 
@@ -277,7 +277,7 @@ func TestHealthCheck_Healthy(t *testing.T) {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ok"}`))
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	}))
 	defer server.Close()
 
@@ -297,7 +297,7 @@ func TestHealthCheck_Healthy(t *testing.T) {
 func TestHealthCheck_Unhealthy(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
-		w.Write([]byte(`{"status":"error"}`))
+		_, _ = w.Write([]byte(`{"status":"error"}`))
 	}))
 	defer server.Close()
 
@@ -324,12 +324,12 @@ func TestValidateMigration_ServerError_Retries(t *testing.T) {
 		callCount++
 		if callCount <= 2 {
 			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(`{"error":"temporary"}`))
+			_, _ = w.Write([]byte(`{"error":"temporary"}`))
 			return
 		}
 		resp := ValidationResponse{Approved: true}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer server.Close()
 
@@ -340,7 +340,7 @@ func TestValidateMigration_ServerError_Retries(t *testing.T) {
 		RetryDelay: 10 * time.Millisecond, // Fast retries for test
 	})
 
-	resp, err := client.ValidateMigration(context.Background(), ValidationRequest{
+	resp, err := client.ValidateMigration(context.Background(), &ValidationRequest{
 		SourceSCC: "anyuid",
 		TargetSCC: "restricted",
 	})
@@ -361,7 +361,7 @@ func TestValidateMigration_ClientError_NoRetry(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		callCount++
 		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(`{"error":"bad request"}`))
+		_, _ = w.Write([]byte(`{"error":"bad request"}`))
 	}))
 	defer server.Close()
 
@@ -372,7 +372,7 @@ func TestValidateMigration_ClientError_NoRetry(t *testing.T) {
 		RetryDelay: 10 * time.Millisecond,
 	})
 
-	_, err := client.ValidateMigration(context.Background(), ValidationRequest{})
+	_, err := client.ValidateMigration(context.Background(), &ValidationRequest{})
 	if err == nil {
 		t.Error("expected error for 400 response")
 	}
@@ -397,7 +397,7 @@ func TestValidateMigration_ContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	_, err := client.ValidateMigration(ctx, ValidationRequest{})
+	_, err := client.ValidateMigration(ctx, &ValidationRequest{})
 	if err == nil {
 		t.Error("expected error for cancelled context")
 	}
