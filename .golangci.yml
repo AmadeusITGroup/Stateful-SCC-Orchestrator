@@ -1,0 +1,85 @@
+# golangci-lint configuration
+# https://golangci-lint.run/usage/configuration/
+
+run:
+  timeout: 5m
+  go: "1.21"
+  modules-download-mode: readonly
+
+linters:
+  enable:
+    # Default linters
+    - errcheck
+    - gosimple
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+    # Additional linters
+    - bodyclose        # Check HTTP response body is closed
+    - dupl             # Detect duplicate code
+    - gocognit         # Cognitive complexity
+    - goconst          # Find repeated strings that could be constants
+    - gocritic         # Opinionated Go linter
+    - gofmt            # Check code is formatted
+    - goimports        # Check import order
+    - gosec            # Security checks
+    - misspell         # Find misspelled English words
+    - nakedret         # Find naked returns in large functions
+    - prealloc         # Find slice pre-allocation opportunities
+    - revive           # Fast, extensible linter (golint replacement)
+    - unconvert        # Remove unnecessary type conversions
+    - unparam          # Find unused function parameters
+    - whitespace       # Detect leading/trailing whitespace
+
+linters-settings:
+  gocognit:
+    min-complexity: 30
+
+  goconst:
+    min-len: 3
+    min-occurrences: 3
+
+  gocritic:
+    enabled-tags:
+      - diagnostic
+      - performance
+      - style
+
+  gosec:
+    excludes:
+      - G104  # Unhandled errors (too noisy for PoC)
+
+  nakedret:
+    max-func-lines: 30
+
+  revive:
+    rules:
+      - name: blank-imports
+      - name: context-as-argument
+      - name: dot-imports
+      - name: error-return
+      - name: error-strings
+      - name: exported
+      - name: increment-decrement
+      - name: var-naming
+      - name: package-comments
+
+issues:
+  exclude-rules:
+    # Exclude some linters from tests
+    - path: _test\.go
+      linters:
+        - dupl
+        - gosec
+        - goconst
+
+    # Exclude long lines in generated code
+    - path: deepcopy\.go
+      linters:
+        - dupl
+        - gocritic
+
+  max-issues-per-linter: 50
+  max-same-issues: 5

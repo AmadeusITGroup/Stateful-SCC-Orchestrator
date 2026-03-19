@@ -1,0 +1,22 @@
+# ============================================================================
+# Service — SCC Admission Webhook
+#
+# Exposes the webhook deployment on port 443 (standard HTTPS).
+# The MutatingWebhookConfiguration references this service.
+# ============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: scc-webhook
+  namespace: scc-poc
+  labels:
+    app: scc-webhook
+    component: webhook
+spec:
+  selector:
+    app: scc-webhook
+  ports:
+    - name: https
+      port: 443
+      targetPort: 8443
+      protocol: TCP

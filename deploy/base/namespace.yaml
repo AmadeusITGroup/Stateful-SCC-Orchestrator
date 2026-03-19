@@ -1,0 +1,16 @@
+
+# ============================================================================
+# Namespace — scc-poc
+#
+# Dedicated namespace for all SCC Orchestration PoC components.
+# The controller, webhook, and governance API all run here.
+# ============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: scc-poc
+  labels:
+    app.kubernetes.io/part-of: scc-orchestration
+    # NOTE: Do NOT add scc-migration=enabled here — we don't want the webhook
+    # intercepting its own namespace (would cause infinite loops).
+

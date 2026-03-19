@@ -1,0 +1,19 @@
+{
+  "name": "scc-governance-api",
+  "version": "1.0.0",
+  "description": "Governance policy engine for SCC migration orchestration",
+  "license": "Apache-2.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test server.test.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "morgan": "^1.10.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

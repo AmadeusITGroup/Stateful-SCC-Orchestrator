@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: scc-system
+
+resources:
+  # Namespace
+  - namespace.yaml
+
+  # Controller
+  - controller/crd-sccmigrationplan.yaml
+  - controller/rbac.yaml
+  - controller/deployment.yaml
+
+  # Governance API
+  - governance/service.yaml
+  - governance/deployment.yaml
+
+  # Admission Webhook
+  - webhook/service.yaml
+  - webhook/deployment.yaml
+  - webhook/webhook-config.yaml
+
+  # Istio Traffic Management
+  - traffic/istio/destination-rule.yaml
+  - traffic/istio/virtualservice-mirror.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: scc-orchestration
+  app.kubernetes.io/managed-by: kustomize
+
+images:
+  - name: scc-controller
+    newName: ghcr.io/scc-orchestration/scc-controller
+    newTag: latest
+  - name: scc-webhook
+    newName: ghcr.io/scc-orchestration/scc-webhook
+    newTag: latest
+  - name: scc-governance-api
+    newName: ghcr.io/scc-orchestration/scc-governance-api
+    newTag: latest

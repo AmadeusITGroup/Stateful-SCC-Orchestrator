@@ -1,0 +1,46 @@
+# ============================================================================
+# Istio DestinationRule — Subset Definitions
+#
+# Defines the v1 and v2 subsets used by the VirtualService for traffic
+# mirroring. The subsets map to pods with different version labels:
+#
+#   - v1: Pods running with the SOURCE SCC (current production)
+#   - v2: Pods running with the TARGET SCC (migration candidate)
+#
+# The controller labels pods accordingly during the Mirroring phase.
+# ============================================================================
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: scc-migration-subsets
+  namespace: scc-poc
+  labels:
+    app: scc-migration
+    component: traffic
+    managed-by: scc-controller
+spec:
+  host: sample-svc
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        h2UpgradePolicy: DEFAULT
+  subsets:
+    # v1 — Original workloads running with the source SCC
+    - name: v1
+      labels:
+        scc-version: v1
+      trafficPolicy:
+        connectionPool:
+          http:
+            maxRequestsPerConnection: 10
+
+    # v2 — Candidate workloads running with the target SCC
+    - name: v2
+      labels:
+        scc-version: v2
+      trafficPolicy:
+        connectionPool:
+          http:
+            maxRequestsPerConnection: 10

@@ -1,0 +1,32 @@
+# ============================================================================
+# Dockerfile for the SCC Admission Webhook
+# Multi-stage build: compile Go binary, then copy into minimal runtime image
+# ============================================================================
+
+# --- Stage 1: Build ---
+FROM golang:1.21-alpine AS builder
+
+WORKDIR /app
+
+COPY go.mod go.sum* ./
+RUN go mod download
+
+COPY . .
+
+# Build the webhook binary with CGO disabled for a static binary
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo \
+    -o /bin/webhook ./cmd/webhook/
+
+# --- Stage 2: Runtime ---
+FROM gcr.io/distroless/static:nonroot
+
+# OCI image metadata
+LABEL org.opencontainers.image.source="https://github.com/scc-orchestration/scc-poc"
+LABEL org.opencontainers.image.description="SCC Admission Webhook — Mutating webhook for dynamic SCC annotation management"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.vendor="SCC Orchestration Authors"
+
+COPY --from=builder /bin/webhook /webhook
+
+USER 65532:65532
+ENTRYPOINT ["/webhook"]

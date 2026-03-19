@@ -1,0 +1,90 @@
+# ============================================================================
+# RBAC — ServiceAccount, ClusterRole, ClusterRoleBinding
+#
+# The SCC Migration Controller needs permissions to:
+#   - Read/write SCCMigrationPlan custom resources and their status
+#   - Read Deployments and StatefulSets (to discover workloads)
+#   - Read/write Pods (to inspect and patch SCC annotations)
+#   - Create/update Istio VirtualService and DestinationRule (for mirroring)
+#   - Leader election (ConfigMaps or Leases)
+# ============================================================================
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scc-controller
+  namespace: scc-poc
+  labels:
+    app: scc-controller
+    component: controller
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: scc-controller-role
+  labels:
+    app: scc-controller
+rules:
+  # --- SCCMigrationPlan CRD access ---
+  - apiGroups: ["scc.poc"]
+    resources: ["sccmigrationplans"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  - apiGroups: ["scc.poc"]
+    resources: ["sccmigrationplans/status"]
+    verbs: ["get", "update", "patch"]
+
+  - apiGroups: ["scc.poc"]
+    resources: ["sccmigrationplans/finalizers"]
+    verbs: ["update"]
+
+  # --- Workload discovery ---
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+
+  # --- Pod inspection ---
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+
+  # --- Namespace inspection ---
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch"]
+
+  # --- Istio traffic management ---
+  - apiGroups: ["networking.istio.io"]
+    resources: ["virtualservices", "destinationrules"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # --- Leader election ---
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # --- Events (for recording reconciliation events) ---
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: scc-controller-rolebinding
+  labels:
+    app: scc-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: scc-controller-role
+subjects:
+  - kind: ServiceAccount
+    name: scc-controller
+    namespace: scc-poc

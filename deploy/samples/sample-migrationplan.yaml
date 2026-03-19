@@ -1,0 +1,49 @@
+# ============================================================================
+# Sample SCCMigrationPlan — Migrate from "anyuid" to "restricted"
+#
+# This example demonstrates a typical migration scenario where workloads in
+# the "app-team-alpha" and "app-team-beta" namespaces are migrated from the
+# permissive "anyuid" SCC to the more restrictive "restricted" SCC.
+#
+# Apply with:
+#   kubectl apply -f deploy/samples/sample-migrationplan.yaml
+#
+# Watch progress with:
+#   kubectl get sccmp -n app-team-alpha -w
+# ============================================================================
+apiVersion: scc.poc/v1
+kind: SCCMigrationPlan
+metadata:
+  name: migrate-anyuid-to-restricted
+  namespace: app-team-alpha
+  labels:
+    team: alpha
+    migration-batch: "2026-q1"
+spec:
+  # Source SCC — what the workloads currently use
+  sourceSCC: anyuid
+
+  # Target SCC — what we want to migrate to
+  targetSCC: restricted
+
+  # Namespaces included in this migration
+  namespaces:
+    - app-team-alpha
+    - app-team-beta
+
+  # Optional: narrow the migration to specific workloads
+  workloadSelectors:
+    - matchLabels:
+        tier: backend
+    - matchLabels:
+        tier: frontend
+
+  # Enable Istio traffic mirroring for safe shadow testing
+  enableTrafficMirroring: true
+
+  # Automatically rollback if more than 10% of workloads fail
+  autoRollbackOnFailure: true
+  maxFailurePercentage: 10
+
+  # Do NOT skip governance validation
+  governanceOverride: false

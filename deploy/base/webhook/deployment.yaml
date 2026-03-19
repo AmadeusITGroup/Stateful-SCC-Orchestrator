@@ -1,0 +1,86 @@
+
+# ============================================================================
+# Deployment — SCC Admission Webhook
+#
+# Runs the HTTPS admission webhook that intercepts Pod creation/update
+# requests and dynamically mutates SCC annotations during active migrations.
+#
+# The webhook requires TLS certificates, mounted from a Secret.
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scc-webhook
+  namespace: scc-poc
+  labels:
+    app: scc-webhook
+    component: webhook
+spec:
+  replicas: 2    # Two replicas for HA
+  selector:
+    matchLabels:
+      app: scc-webhook
+  template:
+    metadata:
+      labels:
+        app: scc-webhook
+        component: webhook
+    spec:
+      containers:
+        - name: webhook
+          image: scc-webhook:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            # URL of the Governance API service
+            - name: GOVERNANCE_API_URL
+              value: "http://governance-api.scc-poc.svc.cluster.local:3000"
+            # TLS certificate paths (mounted from Secret)
+            - name: TLS_CERT_FILE
+              value: "/certs/tls.crt"
+            - name: TLS_KEY_FILE
+              value: "/certs/tls.key"
+            # HTTPS listen port
+            - name: LISTEN_PORT
+              value: "8443"
+          ports:
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+          # Liveness probe
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          # Readiness probe
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # Mount TLS certificates from the Secret
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: scc-webhook-tls

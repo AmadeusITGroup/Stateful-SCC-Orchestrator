@@ -1,0 +1,178 @@
+# ============================================================================
+# Release Workflow — Build & Publish Container Images to GitHub Packages
+#
+# Triggered on semver tag push (v*.*.*). Builds all 3 container images
+# and pushes them to ghcr.io (GitHub Container Registry).
+#
+# Published images:
+#   ghcr.io/scc-orchestration/scc-controller:<tag>
+#   ghcr.io/scc-orchestration/scc-webhook:<tag>
+#   ghcr.io/scc-orchestration/scc-governance-api:<tag>
+#
+# Usage:
+#   git tag -a v0.1.0 -m "Release v0.1.0"
+#   git push origin v0.1.0
+# ============================================================================
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Run tests before publishing
+  # ---------------------------------------------------------------------------
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.21"
+          cache: true
+
+      - name: Run Go tests
+        run: go test -v -race ./...
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Node.js tests
+        working-directory: cmd/governance-api
+        run: |
+          npm install
+          npm test
+
+  # ---------------------------------------------------------------------------
+  # Build & Push Container Images to ghcr.io
+  # ---------------------------------------------------------------------------
+  publish-images:
+    name: Publish Container Images
+    runs-on: ubuntu-latest
+    needs: [test]
+
+    strategy:
+      matrix:
+        include:
+          - image: scc-controller
+            dockerfile: Dockerfile.controller
+            context: .
+          - image: scc-webhook
+            dockerfile: Dockerfile.webhook
+            context: .
+          - image: scc-governance-api
+            dockerfile: cmd/governance-api/Dockerfile
+            context: ./cmd/governance-api
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Generate go.sum if missing (needed for Go Dockerfiles)
+      - name: Set up Go
+        if: matrix.image != 'scc-governance-api'
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.21"
+          cache: true
+
+      - name: Generate go.sum
+        if: matrix.image != 'scc-governance-api'
+        run: go mod tidy
+
+      # Generate package-lock.json if missing (needed for Node.js Dockerfile)
+      - name: Generate package-lock.json
+        if: matrix.image == 'scc-governance-api'
+        working-directory: cmd/governance-api
+        run: npm install --package-lock-only
+
+      # Container registry login
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Extract metadata (tags, labels) for Docker
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      # Build and push
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # ---------------------------------------------------------------------------
+  # Create GitHub Release
+  # ---------------------------------------------------------------------------
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: [publish-images]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## Container Images
+
+            Pull the images from GitHub Container Registry:
+
+            ```bash
+            docker pull ${{ env.IMAGE_PREFIX }}/scc-controller:${{ github.ref_name }}
+            docker pull ${{ env.IMAGE_PREFIX }}/scc-webhook:${{ github.ref_name }}
+            docker pull ${{ env.IMAGE_PREFIX }}/scc-governance-api:${{ github.ref_name }}
+            ```
+
+            ## Deploy to Kubernetes
+
+            ```bash
+            # Using Kustomize (update image tags)
+            cd deploy/base
+            kustomize edit set image \
+              scc-controller=${{ env.IMAGE_PREFIX }}/scc-controller:${{ github.ref_name }} \
+              scc-webhook=${{ env.IMAGE_PREFIX }}/scc-webhook:${{ github.ref_name }} \
+              scc-governance-api=${{ env.IMAGE_PREFIX }}/scc-governance-api:${{ github.ref_name }}
+            kubectl apply -k .
+            ```
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

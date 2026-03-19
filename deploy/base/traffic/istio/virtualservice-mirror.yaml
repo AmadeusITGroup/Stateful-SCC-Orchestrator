@@ -1,0 +1,54 @@
+
+# ============================================================================
+# Istio VirtualService — Traffic Mirroring & Incremental Shifting
+#
+# This VirtualService is created/managed by the SCC Migration Controller
+# during the "Mirroring" and "TrafficShifting" phases.
+#
+# Phase: Mirroring
+#   - 100% live traffic to v1 (source SCC)
+#   - Shadow/mirror traffic to v2 (target SCC) — responses discarded
+#
+# Phase: TrafficShifting (Patent Claim 6)
+#   - Gradually shifts traffic weights: v1 90% / v2 10% → v1 0% / v2 100%
+#   - Controller updates weights based on health signals
+#
+# NOTE: In production, the controller would dynamically create/update
+# this manifest. This file serves as a template.
+# ============================================================================
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: scc-migration-mirror
+  namespace: scc-poc
+  labels:
+    app: scc-migration
+    component: traffic
+    managed-by: scc-controller
+spec:
+  hosts:
+    - sample-svc    # Target service to mirror traffic for
+  http:
+    - route:
+        # Primary route — original workload with source SCC
+        - destination:
+            host: sample-svc
+            subset: v1    # Original pods with source SCC
+          weight: 100     # All live traffic goes to v1
+        # Secondary route — new pods with target SCC (Claim 6)
+        # During TrafficShifting, the controller adjusts these weights:
+        #   Step 1: v1=90, v2=10
+        #   Step 2: v1=75, v2=25
+        #   Step 3: v1=50, v2=50
+        #   Step 4: v1=25, v2=75
+        #   Step 5: v1=0,  v2=100
+        - destination:
+            host: sample-svc
+            subset: v2    # New pods running with target SCC
+          weight: 0       # Initially 0; increased during TrafficShifting
+      # Mirror configuration — shadow traffic to v2 during Mirroring phase
+      mirror:
+        host: sample-svc
+        subset: v2        # New pods running with target SCC
+      mirrorPercentage:
+        value: 100.0      # Mirror 100% of traffic (adjustable)

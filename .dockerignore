@@ -1,0 +1,33 @@
+# Git
+.git/
+.gitignore
+
+# Documentation (not needed in images)
+*.md
+docs/
+LICENSE
+
+# Deployment manifests
+deploy/
+
+# Scripts
+scripts/
+
+# IDE / Editor
+.idea/
+.vscode/
+
+# TLS certificates
+certs/
+
+# CI/CD
+.github/
+
+# Node.js (only relevant for governance-api, which has its own Dockerfile)
+node_modules/
+
+# Build artifacts
+bin/
+
+# Test files
+*_test.go

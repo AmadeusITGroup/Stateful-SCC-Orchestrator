@@ -1,0 +1,60 @@
+# ============================================================================
+# MutatingWebhookConfiguration
+#
+# Registers the SCC admission webhook with the Kubernetes API server.
+# The API server will send AdmissionReview requests to this webhook
+# for all Pod CREATE and UPDATE operations.
+#
+# IMPORTANT: The caBundle must be populated with the CA certificate that
+# signed the webhook's TLS cert. Use scripts/generate-certs.sh to set this up.
+# ============================================================================
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: scc-webhook
+  labels:
+    app: scc-webhook
+    component: webhook
+webhooks:
+  - name: scc-webhook.scc-poc.svc
+    # -----------------------------------------------------------------------
+    # Client configuration — how the API server reaches the webhook
+    # -----------------------------------------------------------------------
+    clientConfig:
+      service:
+        name: scc-webhook
+        namespace: scc-poc
+        path: /mutate-pods
+        port: 443
+      # CA bundle for TLS verification (base64-encoded CA cert)
+      # Replace this with the actual CA certificate after running generate-certs.sh
+      caBundle: ""
+    # -----------------------------------------------------------------------
+    # Rules — which API requests trigger this webhook
+    # -----------------------------------------------------------------------
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["CREATE", "UPDATE"]
+        scope: "Namespaced"
+    # -----------------------------------------------------------------------
+    # Matching behaviour
+    # -----------------------------------------------------------------------
+    # Only match pods in namespaces with the scc-migration=enabled label.
+    # This prevents the webhook from intercepting every pod in the cluster.
+    namespaceSelector:
+      matchLabels:
+        scc-migration: "enabled"
+    # Fail-open: if the webhook is unreachable, allow the request
+    # (prevents the webhook from blocking the entire cluster)
+    failurePolicy: Ignore
+    # Don't send the webhook requests for its own namespace
+    # (prevents infinite loops)
+    matchPolicy: Equivalent
+    # Timeout for the webhook to respond
+    timeoutSeconds: 10
+    # Side effects — the webhook only reads, no side effects
+    sideEffects: None
+    # Which version of AdmissionReview to use
+    admissionReviewVersions: ["v1", "v1beta1"]

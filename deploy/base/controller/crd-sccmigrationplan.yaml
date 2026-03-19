@@ -1,0 +1,269 @@
+
+# ============================================================================
+# CustomResourceDefinition — SCCMigrationPlan
+#
+# Defines the SCCMigrationPlan CRD that allows users to declaratively
+# specify an SCC migration. The controller watches instances of this CRD
+# and drives them through the migration lifecycle.
+# ============================================================================
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: sccmigrationplans.scc.poc
+  annotations:
+    description: "Manages the lifecycle of SCC migrations across workloads"
+spec:
+  group: scc.poc
+  scope: Namespaced
+  names:
+    plural: sccmigrationplans
+    singular: sccmigrationplan
+    kind: SCCMigrationPlan
+    shortNames:
+      - sccmp       # kubectl get sccmp
+      - sccplan     # kubectl get sccplan
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      subresources:
+        status: {}   # Enable /status subresource for the controller
+      # Additional printer columns shown by `kubectl get sccmigrationplans`
+      additionalPrinterColumns:
+        - name: Source
+          type: string
+          jsonPath: .spec.sourceSCC
+          description: "The source SCC being migrated from"
+        - name: Target
+          type: string
+          jsonPath: .spec.targetSCC
+          description: "The target SCC being migrated to"
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+          description: "Current migration lifecycle phase"
+        - name: Migrated
+          type: integer
+          jsonPath: .status.migratedWorkloads
+          description: "Number of workloads successfully migrated"
+        - name: Total
+          type: integer
+          jsonPath: .status.totalWorkloads
+          description: "Total number of workloads targeted"
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: "SCCMigrationPlan defines a plan to migrate workloads between SCCs"
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - sourceSCC
+                - targetSCC
+                - namespaces
+              properties:
+                sourceSCC:
+                  type: string
+                  description: "Name of the current SCC (e.g. anyuid, privileged)"
+                targetSCC:
+                  type: string
+                  description: "Name of the target SCC (e.g. restricted, nonroot)"
+                namespaces:
+                  type: array
+                  description: "Namespaces to include in the migration"
+                  items:
+                    type: string
+                  minItems: 1
+                workloadSelectors:
+                  type: array
+                  description: "Optional label selectors to narrow target workloads"
+                  items:
+                    type: object
+                    properties:
+                      matchLabels:
+                        type: object
+                        additionalProperties:
+                          type: string
+                enableTrafficMirroring:
+                  type: boolean
+                  description: "Enable Istio traffic mirroring during migration"
+                  default: true
+                autoRollbackOnFailure:
+                  type: boolean
+                  description: "Automatically rollback if failure threshold exceeded"
+                  default: true
+                maxFailurePercentage:
+                  type: integer
+                  description: "Max failure percentage before triggering rollback (0-100)"
+                  minimum: 0
+                  maximum: 100
+                  default: 10
+                governanceOverride:
+                  type: boolean
+                  description: "Skip governance validation (emergency only)"
+                  default: false
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Validating
+                    - Mirroring
+                    - TrafficShifting
+                    - Migrating
+                    - Rollback
+                    - Completed
+                    - Failed
+                message:
+                  type: string
+                startTime:
+                  type: string
+                  format: date-time
+                completionTime:
+                  type: string
+                  format: date-time
+                mirrorStartTime:
+                  type: string
+                  format: date-time
+                totalWorkloads:
+                  type: integer
+                migratedWorkloads:
+                  type: integer
+                failedWorkloads:
+                  type: integer
+                governanceApproved:
+                  type: boolean
+                governanceViolations:
+                  type: array
+                  items:
+                    type: string
+                riskScore:
+                  type: number
+                  description: "ML-predicted risk score (0.0-1.0) — Patent Claim 3"
+                riskLevel:
+                  type: string
+                  description: "Categorised risk level (Low, Medium, High, Critical)"
+                  enum:
+                    - Low
+                    - Medium
+                    - High
+                    - Critical
+                trafficShiftPercentage:
+                  type: integer
+                  description: "Current traffic shift to new SCC pods (0-100%) — Claim 6"
+                  minimum: 0
+                  maximum: 100
+                activeSCCVersions:
+                  type: array
+                  description: "Concurrent SCC policy versions active — Claim 1.1"
+                  items:
+                    type: string
+                sccVersionHistory:
+                  type: array
+                  description: "Full SCC version lifecycle history (Patent Claim 1.1)"
+                  items:
+                    type: object
+                    properties:
+                      version:
+                        type: string
+                        description: "SCC policy name (e.g. restricted, anyuid)"
+                      role:
+                        type: string
+                        description: "Role in migration: source or target"
+                        enum:
+                          - source
+                          - target
+                      activatedAt:
+                        type: string
+                        format: date-time
+                        description: "When this SCC version became active"
+                      deactivatedAt:
+                        type: string
+                        format: date-time
+                        description: "When this SCC version was retired (nil if still active)"
+                      status:
+                        type: string
+                        description: "Lifecycle status of the SCC version"
+                        enum:
+                          - Active
+                          - Deprecated
+                          - Retired
+                      podCount:
+                        type: integer
+                        description: "Number of pods currently running this SCC version"
+                podMigrationResults:
+                  type: array
+                  description: "Per-pod SCC migration records (Patent: per-pod enforcement)"
+                  items:
+                    type: object
+                    properties:
+                      podName:
+                        type: string
+                        description: "Name of the pod that was mutated"
+                      namespace:
+                        type: string
+                      fromSCC:
+                        type: string
+                        description: "SCC before mutation"
+                      toSCC:
+                        type: string
+                        description: "SCC after mutation"
+                      serviceAccount:
+                        type: string
+                        description: "Pod's service account (Claim 2 context attribute)"
+                      mutatedAt:
+                        type: string
+                        format: date-time
+                      status:
+                        type: string
+                        description: "Mutation result: Mutated, Skipped, or Failed"
+                        enum:
+                          - Mutated
+                          - Skipped
+                          - Failed
+                      reason:
+                        type: string
+                        description: "Human-readable explanation of the mutation decision"
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                workloadResults:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      namespace:
+                        type: string
+                      status:
+                        type: string
+                      message:
+                        type: string
+                      migratedAt:
+                        type: string
+                        format: date-time

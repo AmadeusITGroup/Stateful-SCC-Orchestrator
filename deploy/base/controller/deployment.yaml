@@ -1,0 +1,78 @@
+# ============================================================================
+# Deployment — SCC Migration Controller
+#
+# Runs the controller binary that watches SCCMigrationPlan CRs and drives
+# them through the migration lifecycle. Uses leader election so only one
+# replica is active at a time.
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scc-controller
+  namespace: scc-poc
+  labels:
+    app: scc-controller
+    component: controller
+spec:
+  replicas: 2    # Two replicas for HA — leader election ensures only one is active
+  selector:
+    matchLabels:
+      app: scc-controller
+  template:
+    metadata:
+      labels:
+        app: scc-controller
+        component: controller
+    spec:
+      serviceAccountName: scc-controller
+      containers:
+        - name: controller
+          image: scc-controller:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            # URL of the Governance API service
+            - name: GOVERNANCE_API_URL
+              value: "http://governance-api.scc-poc.svc.cluster.local:3000"
+            # Reconciliation requeue interval in seconds
+            - name: REQUEUE_INTERVAL
+              value: "30"
+            # Prometheus metrics bind address
+            - name: METRICS_BIND_ADDR
+              value: ":8080"
+            # Health probe bind address
+            - name: HEALTH_PROBE_ADDR
+              value: ":8081"
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          # Liveness probe — restarts the container if it becomes unresponsive
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          # Readiness probe — removes from service if not ready
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

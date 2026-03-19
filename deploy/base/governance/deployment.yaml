@@ -1,0 +1,66 @@
+
+# ============================================================================
+# Deployment — Governance API
+#
+# Runs the Node.js Express server that evaluates organisational policies
+# for SCC migrations. Consumed by both the Controller and the Webhook.
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: governance-api
+  namespace: scc-poc
+  labels:
+    app: governance-api
+    component: governance
+spec:
+  replicas: 2    # Two replicas for HA
+  selector:
+    matchLabels:
+      app: governance-api
+  template:
+    metadata:
+      labels:
+        app: governance-api
+        component: governance
+    spec:
+      containers:
+        - name: governance-api
+          image: governance-api:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PORT
+              value: "3000"
+            - name: LOG_LEVEL
+              value: "info"
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          # Liveness probe
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          # Readiness probe
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false  # Node.js may need write for temp files
+            capabilities:
+              drop: ["ALL"]

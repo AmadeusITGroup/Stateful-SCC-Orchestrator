@@ -1,0 +1,33 @@
+# ============================================================================
+# CODEOWNERS — SCC Orchestration System
+#
+# This file defines code ownership for automated PR review assignment.
+# See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# ============================================================================
+
+# Default owners for everything in the repository
+*                                   @prajapatik
+
+# Core components
+cmd/controller/                     @prajapatik
+cmd/webhook/                        @prajapatik
+cmd/governance-api/                 @prajapatik
+
+# Package code
+pkg/api/                            @prajapatik
+pkg/controller/                     @prajapatik
+pkg/webhook/                        @prajapatik
+pkg/governance/                     @prajapatik
+
+# Deployment manifests
+deploy/                             @prajapatik
+
+# CI/CD and project config
+.github/                            @prajapatik
+Makefile                            @prajapatik
+go.mod                              @prajapatik
+.golangci.yml                       @prajapatik
+
+# Documentation
+*.md                                @prajapatik
+docs/                               @prajapatik

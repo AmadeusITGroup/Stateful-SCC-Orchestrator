@@ -1,0 +1,22 @@
+# ============================================================================
+# Service — Governance API
+#
+# Exposes the Governance API on port 3000 within the cluster.
+# Both the Controller and Webhook connect to this service.
+# ============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: governance-api
+  namespace: scc-poc
+  labels:
+    app: governance-api
+    component: governance
+spec:
+  selector:
+    app: governance-api
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
